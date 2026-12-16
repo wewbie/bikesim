@@ -1,0 +1,158 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bike Junction Simulator</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="panel">
+  <h1>Bike Junction Simulator</h1>
+  <div class="sub">Bird's-eye view &middot; N roads at any angle &middot; bikes are line agents</div>
+
+  <h2 style="border-top:none;margin-top:0;padding-top:0">Scenario presets</h2>
+  <div class="row"><input type="text" id="presetName" placeholder="Name this scenario&hellip;"></div>
+  <div class="btns"><button id="presetSave" title="Save the whole current configuration under this name (saved in this browser)">Save current</button></div>
+  <div class="row" style="margin-top:10px"><select id="presetSel" style="flex:1;min-width:0"></select></div>
+  <div class="btns"><button id="presetLoad">Load</button><button id="presetDelete">Delete</button></div>
+
+  <h2>Junction</h2>
+  <div class="row"><label>Roads intersecting</label><input type="number" id="roadCount" min="2" max="8" step="1" value="4"><span class="unit">roads</span></div>
+  <div class="row"><label>Junction half-size</label><input type="number" id="junction" min="5" max="60" step="1" value="8"><span class="unit">m</span></div>
+
+  <h2>Roads: angle &amp; demand</h2>
+  <div class="row"><label>Entry length</label><input type="number" id="spawnDist" min="25" max="150" step="5" value="75"><span class="unit">m</span></div>
+  <div class="sub">Road length from the junction center out; bikes spawn and despawn at its end.</div>
+  <div id="roadRows"></div>
+
+  <h2>Demand schedule</h2>
+  <div class="row"><label>Time phases</label><input type="checkbox" id="demandOn"><span style="color:var(--dim);font-size:12px">cycle demand over time</span></div>
+  <div class="sub">When on, a looping schedule overrides the static Demand above: each phase holds its own per-road rates for its own duration &mdash; e.g. a rush surge, a calm lull, a second surge. The schedule restarts on Reset.</div>
+  <div class="sub" id="demandStatus" style="color:var(--accent)" hidden></div>
+  <div id="demandRows"></div>
+  <div class="btns"><button id="addDemandPhase">+ Add phase</button></div>
+
+  <h2>Turn shares (%)</h2>
+  <div id="turnRows"></div>
+
+  <h2>Slip lanes</h2>
+  <div class="row">
+    <label>Right-turn bypass</label>
+    <select id="slipFrom"></select>
+    <span class="unit">&rarr;</span>
+    <select id="slipTo"></select>
+    <button id="slipAdd" title="Add an auto-generated slip lane">+</button>
+  </div>
+  <div class="btns"><button id="slipDraw">Draw lane&hellip;</button><button id="slipCancel" hidden>Cancel</button></div>
+  <div class="sub" id="slipHint" hidden></div>
+  <div class="row"><label>Slip usage</label><input type="number" id="slipUsage" min="0" max="100" step="5" value="100"><span class="unit">%</span></div>
+  <div class="sub">% of riders willing to take a bypass when one serves their turn &mdash; congestion still decides among them.</div>
+  <div id="slipList"></div>
+
+  <h2>Pedestrians</h2>
+  <div class="row"><label>Crossings</label><input type="number" id="pedRate" min="0" max="240" step="5" value="20"><span class="unit">/min</span></div>
+  <div class="row"><label>Shared space</label><input type="checkbox" id="sharedSpace"><span style="color:var(--dim);font-size:12px">peds roam the junction &middot; lights off</span></div>
+
+  <h2>Bike footprint</h2>
+  <div class="row"><label>Bike length</label><input type="number" id="bikeLen" min="1" max="3" step="0.1" value="1.8"><span class="unit">m</span></div>
+  <div class="row"><label>Bike width</label><input type="number" id="bikeWid" min="0.3" max="1.2" step="0.05" value="0.55"><span class="unit">m</span></div>
+  <div class="sub">Body used for gaps, collisions and drawing &mdash; wheelbase and collision capsule scale with it. Applies to every rider, live.</div>
+
+  <h2>Rider behavior</h2>
+  <div class="row"><label>Cruise speed</label><input type="number" id="cruise" min="5" max="35" step="1" value="16"><span class="unit">km/h</span></div>
+  <div class="row"><label>Safety gap</label><input type="number" id="safeGap" min="0.5" max="6" step="0.1" value="1.5"><span class="unit">m</span></div>
+  <div class="row"><label>Straighten up</label><input type="number" id="straightenPct" min="0" max="100" step="5" value="70"><span class="unit">%</span></div>
+  <div class="row"><label>Discipline</label><input type="number" id="discipline" min="0" max="100" step="5" value="60"><span class="unit">%</span></div>
+  <div class="sub" style="margin-top:2px">0 = riders weave freely &middot; 100 = hold the planned line, blockers answered with braking + a slow sideways drift</div>
+  <div class="row"><label>Wrong-way riders</label><input type="number" id="wrongWayPct" min="0" max="100" step="5" value="20"><span class="unit">%</span></div>
+  <div class="row"><label>&nbsp;&nbsp;when queue &ge;</label><input type="number" id="wwQueue" min="2" max="40" step="1" value="5"><span class="unit">bikes</span></div>
+  <div class="sub" style="margin-top:2px">Share of riders who move over to the <b>oncoming</b> side of their road when at least this many riders are queued ahead &mdash; and give way to all oncoming traffic, which never adjusts for them. Set each road's in / out lane width under <em>Roads</em>.</div>
+
+  <h2>Traffic light</h2>
+  <div class="row"><label>Enabled</label><input type="checkbox" id="lightsOn"></div>
+  <div class="row"><label>Yellow duration</label><input type="number" id="yellowT" min="0.5" max="10" step="0.5" value="3"><span class="unit">s</span></div>
+  <div class="row"><label>All-red clearance</label><input type="number" id="clearT" min="0" max="10" step="0.5" value="1"><span class="unit">s</span></div>
+  <div class="row"><label>Extend on demand</label><input type="checkbox" id="actuated"><span style="color:var(--dim);font-size:12px">up to 2&times; green</span></div>
+  <div class="row"><label>Advisory lights</label><input type="checkbox" id="advisory"><span style="color:var(--dim);font-size:12px">green = priority &middot; red = yield</span></div>
+
+  <h2>Signal phases</h2>
+  <div class="sub">Set each road's phase in its Road section. Phases run green in order, each for its own duration.</div>
+  <div id="phaseRows"></div>
+  <div class="btns"><button id="addPhase">+ Add phase</button></div>
+
+  <h2>Simulation</h2>
+  <div class="row"><label>Speed</label><input type="number" id="simSpeed" min="0.1" max="10" step="0.05" value="1"><span class="unit">&times;</span></div>
+  <div class="row"><label>Map zoom</label>
+    <div class="btns" style="margin-top:0">
+      <button id="zoomOut">&minus;</button>
+      <button id="zoomIn">+</button>
+      <button id="zoomFit">Fit</button>
+      <span class="unit" id="zoomVal">100%</span>
+    </div>
+  </div>
+  <div class="sub" style="margin-top:6px">Scroll to zoom, drag to pan</div>
+  <div class="btns">
+    <button id="pauseBtn">Pause</button>
+    <button id="resetBtn">Reset</button>
+    <button id="lightsBtn">Lights: off</button>
+    <button id="pathsBtn">Routes</button>
+    <button id="heatBtn">Heat</button>
+    <button id="speedBtn">Speed</button>
+    <button id="turnsBtn" title="Compass arrow per rider pointing at its exit road, colored left / straight / right">Turns</button>
+    <button id="wwBtn" class="on" title="Halo on wrong-way riders: orange riding, red held for oncoming">WW halo</button>
+    <button id="bikesBtn" class="on">Bikes</button>
+  </div>
+  <h2>Monitoring</h2>
+  <details id="clearedBox" class="mon">
+    <summary>Bikes cleared vs time</summary>
+    <canvas id="clearedCv" tabindex="0" title="Hover or focus + arrow keys to read values"></canvas>
+    <div id="clearedTip" class="chartTip" hidden></div>
+  </details>
+  <details id="rateBox" class="mon">
+    <summary>Clear rate vs time</summary>
+    <canvas id="rateCv" tabindex="0" title="Hover or focus + arrow keys to read values"></canvas>
+    <div id="rateTip" class="chartTip" hidden></div>
+  </details>
+
+  <div id="stats">
+    Active bikes: <b id="stActive">0</b> &nbsp; Cleared: <b id="stCleared">0</b><br>
+    Waiting at red: <b id="stWaiting">0</b> &nbsp; Pedestrians: <b id="stPeds">0</b><br>
+    Wrong-way crossings: <b id="stWW">0</b> &nbsp; Wrong-way contacts: <b id="stWWC">0</b>
+  </div>
+</div>
+<div id="canvasWrap"><canvas id="cv"></canvas><div id="armInfo"></div></div>
+
+<script src="js/core/util.js"></script>
+<script src="js/core/config.js"></script>
+<script src="js/core/constants.js"></script>
+<script src="js/agents/traits.js"></script>
+<script src="js/core/state.js"></script>
+<script src="js/sim/grid.js"></script>
+<script src="js/geometry/approaches.js"></script>
+<script src="js/routing/route.js"></script>
+<script src="js/routing/slipLane.js"></script>
+<script src="js/routing/turns.js"></script>
+<script src="js/signals/light.js"></script>
+<script src="js/agents/Ped.js"></script>
+<script src="js/sim/heat.js"></script>
+<script src="js/render/canvas.js"></script>
+<script src="js/ui/helpers.js"></script>
+<script src="js/ui/turns.js"></script>
+<script src="js/ui/demand.js"></script>
+<script src="js/ui/slipLanes.js"></script>
+<script src="js/app/monitor.js"></script>
+<script src="js/routing/routeChoice.js"></script>
+<script src="js/sim/conflicts.js"></script>
+<script src="js/agents/perception.js"></script>
+<script src="js/agents/Bike.js"></script>
+<script src="js/sim/spawner.js"></script>
+<script src="js/sim/engine.js"></script>
+<script src="js/render/scene.js"></script>
+<script src="js/ui/roads.js"></script>
+<script src="js/ui/controls.js"></script>
+<script src="js/ui/zoomPan.js"></script>
+<script src="js/app/presets.js"></script>
+<script src="js/main.js"></script>
+<script src="js/tour/tour.js"></script>
+</body>
+</html>
