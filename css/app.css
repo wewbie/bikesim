@@ -92,3 +92,33 @@
   }
   .mon .chartTip .v { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
   .mon .chartTip .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  /* ---- portrait / phone layout
+     Landscape keeps the side-by-side layout above untouched. In a portrait
+     window the map moves to the top as a fixed-height strip and the panel
+     scrolls underneath it (a 360 px side panel would leave no map on a phone).
+     The stats line is pinned to the bottom edge of the panel so it stays
+     visible while the panel scrolls. Excluded from tour mode, whose 3D panel
+     staging assumes the side-by-side layout. Applies to phone-width portrait
+     windows only; tall desktop windows keep the side panel. */
+  @media (orientation: portrait) and (max-width: 520px) {
+    html:not(.tourOn) body { flex-direction: column; }
+    html:not(.tourOn) #canvasWrap {
+      order: -1; flex: 0 0 auto; height: 40vh; height: 40dvh;
+      border-bottom: 1px solid #2c3542;
+    }
+    html:not(.tourOn) #armInfo { top: 6px; right: 6px; padding: 5px 8px; font-size: 11px; line-height: 1.5; }
+    /* pinned to the bottom edge of the scrolling panel: stays readable over
+       any section without taking a strip away from the map */
+    html:not(.tourOn) #stats {
+      position: sticky; bottom: 0; z-index: 1; margin: 12px 0 0;
+      padding: 7px 0 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      font-size: 12.5px; line-height: 1.4;
+      background: var(--panel); box-shadow: 0 -8px 8px -6px rgba(16, 20, 26, .8);
+    }
+    html:not(.tourOn) #panel {
+      order: 1; flex: 1 1 auto; width: 100%; min-width: 0; height: auto;
+      min-height: 0; overflow-y: auto; border-right: none;
+      padding: 14px 16px 0;
+    }
+  }

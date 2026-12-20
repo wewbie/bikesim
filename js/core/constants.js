@@ -77,23 +77,6 @@ const WW_PREPOSITION = 0.9; // m: how far off the centreline-hugging line the
 const WW_SHOVE = 1.6;       // m/s: how fast a wrong-way rider is shouldered
                             // out of a contact (the other rider never moves)
 
-// ---- yellow-light stop/go decision: on yellow onset a rolling rider near
-// the line commits to proceed when a comfortable stop no longer fits
-const YELLOW_MARGIN = 0.5;  // m of extra stopping distance before committing
-
-// ---- shoulder check: before a sideways gap-fill, look for a rider closing
-// from behind on the candidate line (real riders glance back; without this
-// they cut straight across faster riders)
-const SHOULDER_BASE = 3.5;  // m behind me that always counts
-const SHOULDER_T = 1.6;     // s of the closing rider's travel added to that
-const SHOULDER_LAT = 1.0;   // m: rider counts as "on the candidate line"
-const SHOULDER_CLOSE = 0.5; // m/s: ignore riders clearly slower than me
-
-// ---- walker prediction: how far ahead the rider looks at a walker's
-// velocity when choosing which side to pass (capped so a distant walker is
-// not extrapolated across the road)
-const PED_PREDICT_T = 1.5;  // s
-
 // Published for other modules:
-BS.ACCEL = ACCEL; BS.BRAKE = BRAKE; BS.COMFORT_DECEL = COMFORT_DECEL; BS.GRAV = GRAV; BS.HEADWAY_T = HEADWAY_T; BS.MAX_STEER_ANGLE = MAX_STEER_ANGLE; BS.PED_DECEL = PED_DECEL; BS.REVERSE_SPEED = REVERSE_SPEED; BS.STOP_BACK = STOP_BACK; BS.SCAN_DIST = SCAN_DIST; BS.STEER_RATE = STEER_RATE; BS.STRAIGHTEN_DIST = STRAIGHTEN_DIST; BS.WAYPOINT_R = WAYPOINT_R; BS.WW_ACTION = WW_ACTION; BS.WW_CROSS_T = WW_CROSS_T; BS.WW_LINE_MIN = WW_LINE_MIN; BS.WW_PREPOSITION = WW_PREPOSITION; BS.WW_SHOVE = WW_SHOVE; BS.WW_SPEED = WW_SPEED; BS.YELLOW_MARGIN = YELLOW_MARGIN; BS.SHOULDER_BASE = SHOULDER_BASE; BS.SHOULDER_T = SHOULDER_T; BS.SHOULDER_LAT = SHOULDER_LAT; BS.SHOULDER_CLOSE = SHOULDER_CLOSE; BS.PED_PREDICT_T = PED_PREDICT_T; BS.cornerSpeed = cornerSpeed; BS.latAccAt = latAccAt;
+BS.ACCEL = ACCEL; BS.BRAKE = BRAKE; BS.COMFORT_DECEL = COMFORT_DECEL; BS.GRAV = GRAV; BS.HEADWAY_T = HEADWAY_T; BS.MAX_STEER_ANGLE = MAX_STEER_ANGLE; BS.PED_DECEL = PED_DECEL; BS.REVERSE_SPEED = REVERSE_SPEED; BS.STOP_BACK = STOP_BACK; BS.SCAN_DIST = SCAN_DIST; BS.STEER_RATE = STEER_RATE; BS.STRAIGHTEN_DIST = STRAIGHTEN_DIST; BS.WAYPOINT_R = WAYPOINT_R; BS.WW_ACTION = WW_ACTION; BS.WW_CROSS_T = WW_CROSS_T; BS.WW_LINE_MIN = WW_LINE_MIN; BS.WW_PREPOSITION = WW_PREPOSITION; BS.WW_SHOVE = WW_SHOVE; BS.WW_SPEED = WW_SPEED; BS.cornerSpeed = cornerSpeed; BS.latAccAt = latAccAt;
 })(window.BikeSim = window.BikeSim || {});

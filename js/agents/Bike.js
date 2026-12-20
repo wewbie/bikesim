@@ -11,12 +11,10 @@ const {
   chooseLane, laneCost, mainRouteCost,   // js/routing/routeChoice.js,
   buildSlipRoute, distToLane, isRightTurn,   // js/routing/slipLane.js,
   TAU, clamp, len, lerp, normAngle, rand,   // js/core/util.js,
-  makeRiderTraits,   // js/agents/traits.js,
   buildRoute,   // js/routing/route.js,
-  ACCEL, BRAKE, COMFORT_DECEL, GRAV, HEADWAY_T, MAX_STEER_ANGLE, PED_DECEL, REVERSE_SPEED, SCAN_DIST, STEER_RATE, STOP_BACK, STRAIGHTEN_DIST, WAYPOINT_R, WW_ACTION, WW_CROSS_T, WW_LINE_MIN, WW_PREPOSITION, WW_SPEED, YELLOW_MARGIN, cornerSpeed, latAccAt,   // js/core/constants.js,
+  ACCEL, BRAKE, COMFORT_DECEL, GRAV, HEADWAY_T, MAX_STEER_ANGLE, PED_DECEL, REVERSE_SPEED, SCAN_DIST, STEER_RATE, STOP_BACK, STRAIGHTEN_DIST, WAYPOINT_R, WW_ACTION, WW_CROSS_T, WW_LINE_MIN, WW_PREPOSITION, WW_SPEED, cornerSpeed, latAccAt,   // js/core/constants.js,
   addHeat,   // js/sim/heat.js,
   pathsCross, spilledHalf, wwNeed,   // js/sim/conflicts.js,
-  shoulderBlocked, pedPass,   // js/agents/perception.js,
   light,   // js/signals/light.js,
   sim,   // js/core/state.js,
   bikesNear, pedsNear, gridSyncBike,   // js/sim/grid.js
@@ -56,9 +54,6 @@ class Bike {
     this.wwWilling = cfg.wrongWayPct > 0 && !useSlip && !isRightTurn(ai, aj) &&
                      Math.random() * 100 < cfg.wrongWayPct;
     this.wrongWay = false;      // riding the ONCOMING side of the approach road
-    this.wwState = "own";       // "own" | "wrong" | "merging" (see wwMergeCheck)
-    this.wwDone = false;        // already rode wrong-way once: never cross over again
-    this.wwMergeT = 0;          // throttle for the merge-back check (s)
     this.wwLat = 0;             // wrong-way line held: distance from the centreline (m)
     this.wwAim = 0;             //   ... and where it is drifting toward
     this.wwCap = null;          // hard speed cap from the oncoming yield (m/s)
@@ -145,28 +140,23 @@ class Bike {
     this.gi = -1; this.gk = 0;   // spatial-grid bookkeeping (js/sim/grid.js owns both)
     this.cruise = (cfg.cruiseKmh / 3.6) * rand(0.8, 1.15);   // individual variation
     this.speed = rand(0.65, 0.95) * this.cruise;
-    // rider "powertrain & hands" traits, drawn once at spawn by
-    // js/agents/traits.js: vehicle type mix, a biological acceleration with
+    // rider "powertrain & hands" traits, drawn once at spawn (the project's
+    // per-rider idiom, like cruise/laneBias): a biological acceleration with
     // a power falloff and push-off, a reaction delay at green, cruise-speed
     // wander with a pedal-stroke flutter, and a low-speed balance weave
     // relaxing into a faint line wander. Inert until the consumers in
     // update() read them.
-    const tr = makeRiderTraits();
-    this.rideType = tr.rideType;     // "city" | "ebike" | "share"
-    this.cruise *= tr.cruiseMul;
-    this.speed *= tr.cruiseMul;
-    this.accel0 = tr.accel0;                     // m/s^2 off the line (strength)
-    this.vPow = tr.vPow;                         // power-falloff speed (m/s)
-    this.launchDelay = tr.launchDelay;           // s: reaction hold at green
-    this.wanderAmp = tr.wanderAmp;               // slow cruise-speed drift (fraction)
-    this.wanderF = tr.wanderF;                   // Hz
-    this.cadAmp = tr.cadAmp;                     // pedal-stroke speed flutter (fraction)
-    this.cadF = tr.cadF;                         // Hz (~50-72 rpm)
-    this.crawlAmp = tr.crawlAmp;                 // rad: balance weave at crawl
-    this.cruiseAmp = tr.cruiseAmp;               // rad: line wander at cruise
-    this.weaveF = tr.weaveF;                     // Hz: crawl weave frequency
-    this.phW = tr.phW;                           // shared phase for the wander terms
-    this.reactTau = tr.reactTau;                 // s: follower reaction lag
+    this.accel0 = ACCEL * rand(0.95, 1.4);       // m/s^2 off the line (strength)
+    this.vPow = rand(3.2, 4.2);                  // power-falloff speed (m/s)
+    this.launchDelay = rand(0.2, 0.55);          // s: reaction hold at green
+    this.wanderAmp = rand(0.03, 0.07);           // slow cruise-speed drift (fraction)
+    this.wanderF = rand(0.06, 0.16);             // Hz
+    this.cadAmp = rand(0.01, 0.025);             // pedal-stroke speed flutter (fraction)
+    this.cadF = rand(0.8, 1.2);                  // Hz (~50-72 rpm)
+    this.crawlAmp = rand(2, 3.2) * Math.PI / 180;    // rad: balance weave at crawl
+    this.cruiseAmp = rand(0.35, 0.55) * Math.PI / 180; // rad: line wander at cruise
+    this.weaveF = rand(0.2, 0.6);                // Hz: crawl weave frequency
+    this.phW = rand(0, TAU);                     // shared phase for the wander terms
     this.stoppedFor = 0;
     this.stuckTotal = 0;        // cumulative standstill: survives the 2.5 s
                                 // creep-nudge resets, feeds the reroute check
@@ -178,8 +168,6 @@ class Bike {
     // and the approach guards don't govern the bypass
     this.crossedLine = useSlip; // has committed past the stop line
     this.waitingRed = false;
-    this.sigState = "green";    // last signal state seen (yellow-decision edge)
-    this.yellowGo = false;      // committed to cross the line on yellow
     this.stoodRed = false;      // stood at a red/yellow signal (arms the
                                 // green reaction hold; cleared once rolling)
     this.inW = A.inW;          // entry road's ENTERING carriageway width
@@ -199,9 +187,6 @@ class Bike {
     this.leftGap = Infinity;    // s: nearest oncoming rider's ETA minus my own
     this.heldBy = "";           // which rule is capping the speed to a stop
                                 // right now (observation only -- tools/watch)
-    this.mirrorBlock = false;   // observation only: gap-fill refused for a rider behind
-    this.pedPassSide = 0;       // observation only: chosen pass side around a walker
-    this.followT = 0;           // reaction-lagged follower target (see update)
     this.pedWait = false;       // waiting behind the stop line for a walker
                                 // on the crossing (not "stuck": no creep nudge)
     this.holding = false;       // deliberately holding position (light/yield)
@@ -334,14 +319,7 @@ class Bike {
     // line they are HOLDING (wwLat, chosen against the oncoming traffic and
     // the queue), so pursuit and lane keeping pull the same way
     const appLat = () => {
-      if (this.wrongWay) {
-        // merging back: the line crosses the centreline toward the rider's own
-        // side, so allow the full span (the drift step still rate-limits it)
-        if (this.wwState === "merging") {
-          return clamp(-this.wwLat, -Math.max(0.4, EA.outW - 0.5), Math.max(0.5, EA.inW * 0.78));
-        }
-        return -clamp(this.wwLat, 0.35, Math.max(0.4, EA.outW - 0.5));
-      }
+      if (this.wrongWay) return -clamp(this.wwLat, 0.35, Math.max(0.4, EA.outW - 0.5));
       return clamp(inLat(EA, this.x, this.y),
                    Math.max(0.4, EA.inW * 0.25), Math.max(0.5, EA.inW * 0.78));
     };
@@ -544,10 +522,7 @@ class Bike {
     if (along < 1 || along > cfg.spawnDist) return;
     const lat = inLat(A, this.x, this.y);
     // each rule keeps the rider `floor` metres onto THEIR OWN side of the
-    // centreline: a right-way rider at +0.25, a wrong-way rider at -0.3.
-    // A rider merging back (wwState "merging") stays on the wrong-side floor
-    // until it has actually crossed to +0.25 in wwScan; switching the floor
-    // first would teleport it across the centreline.
+    // centreline: a right-way rider at +0.25, a wrong-way rider at -0.3
     const floor = this.wrongWay ? -0.3 : 0.25;
     const off = this.wrongWay ? lat - floor : floor - lat;   // > 0 = on the wrong side of the floor
     if (off > 0) {
@@ -614,8 +589,6 @@ class Bike {
   startWrongWay() {
     const A = APPS[this.from];
     this.wrongWay = true;
-    this.wwState = "wrong";
-    this.wwMergeT = 0.4;
     sim.wwCrossings++;
     // the right-hand rules below all key off slide/committed lines; a
     // wrong-way rider has a line of its own
@@ -627,37 +600,6 @@ class Bike {
     // approach leg simply runs where the rider is going)
     this.reroute();
     addHeat(this.x, this.y, 0.3);                // the crossing is the conflict point
-  }
-
-  // Should this wrong-way rider merge back onto its own carriageway? Riders
-  // cross over only to get past a queue, and in reality they return to their
-  // own side once the queue is behind them and a gap opens -- they do NOT
-  // ride the oncoming lane all the way into the junction. Called a few times
-  // a second while wwState === "wrong". Merging is done only into a clear
-  // own-side gap, because right-way riders never adjust for a wrong-way
-  // rider (hardened rule): the merger must not create a conflict at all.
-  wwMergeCheck() {
-    if (this.wwState !== "wrong" || this.crossedLine) return;
-    const A = APPS[this.from];
-    const sp = Math.max(this.speed, 0);
-    const dl = this.distToStopLine();
-    if (dl < 4 + sp * 1.5) return;                        // too close to the line
-    const line = clamp(laneLat(A.inW, this.laneBias), 0.4, Math.max(0.4, A.inW - 0.8));
-    // The whole strip from the centreline out to the target line must be
-    // clear: the rider crosses every own-side column in between, and own-side
-    // riders never yield to a wrong-way rider (hardened rule), so any rider
-    // in the crossing strip ahead or closing from behind is a contact.
-    for (const o of sim.bikes) {
-      if (o === this || o.exited || o.wrongWay || o.from !== this.from || o.crossedLine) continue;
-      const latO = inLat(A, o.x, o.y);
-      if (latO <= 0 || latO >= line + 1.0) continue;
-      const along = (o.x - this.x) * this.d[0] + (o.y - this.y) * this.d[1];
-      if (along > 5 + sp * 1.0) continue;                 // far enough ahead not to matter
-      if (along < -(3 + 1.6 * Math.max(o.speed, 0.5))) continue;
-      return;                                             // blocked: wait for a gap
-    }
-    this.wwState = "merging";
-    this.wwAim = -line;                                   // wwLat: own side is negative
   }
 
   // On the wrong side of the approach road. Oncoming riders NEVER adjust for
@@ -680,7 +622,6 @@ class Bike {
     const A = APPS[this.from];
     const W = A.outW, eMin = WW_LINE_MIN, eMax = W - 0.45;
     const need = wwNeed();
-    const merging = this.wwState === "merging";      // riding back to my own side
     const e = outLat(A, this.x, this.y);             // my distance from the centreline
     // lateral drift rate (m/s): the rider's rate-limited slide, itself
     // bounded by the 30 deg heading limit -- a slow or standing bike can
@@ -757,10 +698,6 @@ class Bike {
       this.wwAim = clamp(e + away * need, eMin, eMax);
       cap = Math.min(cap, Math.sqrt(2 * BRAKE * Math.max(stopGap, 0)));
       addHeat(this.x, this.y, 0.06);                   // yielding to oncoming traffic
-    } else if (merging) {
-      // keep heading for the own-side line chosen by wwMergeCheck; oncoming
-      // traffic still governs the speed through `blocked` / `cap` above
-      this.wwAim = -clamp(laneLat(A.inW, this.laneBias), 0.4, Math.max(0.4, A.inW - 0.8));
     } else if (c0 < 0) {
       this.wwAim = lines[best];                       // nothing clears: the least overlapped
     } else {
@@ -773,19 +710,6 @@ class Bike {
       }
     }
     this.wwLat += clamp(this.wwAim - this.wwLat, -rho * dt, rho * dt);
-    // merged back: from now on this rider is an ordinary right-way rider on
-    // its own carriageway (the wrong-side rules and the oncoming yield end)
-    if (merging && (inLat(A, this.x, this.y) > 0.25 || this.crossedLine)) {
-      this.wrongWay = false;
-      this.wwState = "own";
-      this.wwDone = true;                              // never cross over a second time
-      this.wwCap = null;
-      this.wwHold = false;
-      this.wwLat = 0;
-      this.wwAim = 0;
-      this.reroute();
-      return;
-    }
     // keep the PLANNED path on the held line: pursuit and lane keeping must
     // pull the same way, or the rider is pinned between them (throttled --
     // the line itself only moves at the drift rate)
@@ -1048,20 +972,11 @@ class Bike {
     // ---- wrong-way decision: a willing rider with a real queue ahead, and
     // a gap in the oncoming flow to cross the centreline in, moves over
     // (see wwConsider). Checked a couple of times a second while eligible.
-    if (this.wwWilling && !this.wrongWay && !this.crossedLine && !this.wwDone) {
+    if (this.wwWilling && !this.wrongWay && !this.crossedLine) {
       this.wwT -= dt;
       if (this.wwT <= 0) {
         this.wwT = 0.4;
         if (this.wwConsider()) this.startWrongWay();
-      }
-    }
-    // a wrong-way rider merges back onto its own carriageway once the queue
-    // it crossed for is behind it and an own-side gap is open (wwMergeCheck)
-    if (this.wwState === "wrong" && !this.exited) {
-      this.wwMergeT -= dt;
-      if (this.wwMergeT <= 0) {
-        this.wwMergeT = 0.4;
-        this.wwMergeCheck();
       }
     }
     // on the wrong side: pick the line and the speed the oncoming traffic
@@ -1118,15 +1033,10 @@ class Bike {
       const dl = this.distToStopLine();
       if (dl < 20 && dl > -0.3) {
         if (this.wrongWay) {
-          // a wrong-way rider holds their oncoming-side line instead; while
-          // MERGING back the target crosses the centreline onto the own side
-          const A0 = APPS[this.from];
-          const merging = this.wwState === "merging";
-          const W = merging ? Math.max(A0.outW, A0.inW) : A0.outW;
-          const tgt = merging
-            ? clamp(-this.wwLat, -(A0.outW - 0.6), Math.max(0.4, A0.inW - 0.75))
-            : clamp(-this.wwLat, -(A0.outW - 0.6), -0.4);
-          SZ = { ax: this.d[0], ay: this.d[1], side: 1, mid: this.mid, w: W, tgt };
+          // a wrong-way rider holds their oncoming-side line instead
+          const OW = APPS[this.from].outW;      // the oncoming carriageway they ride on
+          SZ = { ax: this.d[0], ay: this.d[1], side: 1, mid: this.mid, w: OW,
+                 tgt: clamp(-this.wwLat, -(OW - 0.6), -0.4) };
         } else {
         SZ = {
           ax: this.d[0], ay: this.d[1], side: 1, mid: this.mid, w: this.inW,
@@ -1154,17 +1064,6 @@ class Bike {
     // ---- traffic light (only before crossing the stop line)
     this.waitingRed = false;
     const state = light.stateFor(this.from);
-    // Yellow-light stop/go decision, taken ONCE at the green -> yellow edge:
-    // a rolling rider that can no longer stop comfortably before the line is
-    // in the dilemma zone and commits to proceeding (keeps its pace through
-    // the box) instead of braking hard, hesitating and creeping over anyway.
-    if (state === "yellow" && this.sigState === "green" && !this.crossedLine && !this.slip) {
-      const dlY = this.distToStopLine();
-      const dStopC = (this.speed * this.speed) / (2 * COMFORT_DECEL);
-      this.yellowGo = dlY > 0 && dlY < dStopC + YELLOW_MARGIN && this.speed > 1.5;
-    }
-    if (state !== "yellow") this.yellowGo = false;
-    this.sigState = state;
     if (state !== "green" && !this.crossedLine) {
       const dl = this.distToStopLine();
       // The signal owns a rider up to the line AND a rider that already stood at
@@ -1174,7 +1073,6 @@ class Bike {
       // the signal and rode through the red. A rider still rolling keeps the old
       // margin so a yellow-light crossing is never cut off.
       const atLine = dl > -0.3 || (this.speed < 0.5 && dl > -cfg.bikeLen);
-      const yellowProceed = state === "yellow" && this.yellowGo && !cfg.advisory;
       if (atLine && cfg.advisory) {
         // ADVISORY mode: the signal is a suggestion, not a stop. The rider
         // rolls up at scanning pace and must give way to anyone whose signal
@@ -1209,7 +1107,7 @@ class Bike {
           if (target < 0.5) why = "adv";
           if (state === "red") this.waitingRed = target < 1;
         }
-      } else if (atLine && !yellowProceed) {
+      } else if (atLine) {
         // FEATHERED planned stop: the hard envelope decides when braking
         // starts (a full comfort profile from ~6.7 m out spread saturation
         // queues over ~2.5x the road and cost ~15% throughput), then a short
@@ -1323,9 +1221,7 @@ class Bike {
     // down the whole road at full following distance
     const packT = clamp(Math.max(this.queueFor, this.platoonFor) / 4, 0, 1);
     const gapMin = Math.min(cfg.safeGap, 0.55);
-    const nearby = [];               // (ahead, side, o) of close bikes, for gap-filling
-    let lagGoal = Infinity;          // strongest moving-leader target this step
-    this.mirrorBlock = false;        // observation only (per step)
+    const nearby = [];               // (ahead, side) of close bikes, for gap-filling
     let blockDist = Infinity, blockSide = 0;   // nearest blocker: gap + lateral offset
     this.nb = null; let nbDist = Infinity, nbV = 0;
     // CLEAR OF THE JUNCTION = no bike-to-bike avoidance, either way. Every
@@ -1376,7 +1272,7 @@ class Bike {
       // rider's line clear of them). Only another wrong-way rider ahead is.
       if (this.wrongWay && !this.crossedLine && !o.wrongWay && !oncoming && Math.abs(side) >= wwNeed() - 0.1) continue;
       // full lateral picture for gap-filling (branches below are narrower)
-      if (dist < lookAhead + 2) nearby.push({ ahead, side, o });
+      if (dist < lookAhead + 2) nearby.push({ ahead, side });
       // How wide a strip around my own line counts as "my path", and whether
       // this rider is travelling the same way as me. A rider in the NEXT
       // COLUMN is not in my path: a packed queue stands handlebar to
@@ -1498,10 +1394,7 @@ class Bike {
               const fade = clamp((1.2 - this.speed) / 0.5, 0, 1);
               followT = Math.min(this.cruise, followT + 1.1 * fade);
             }
-            // moving-leader target is applied through the per-rider reaction
-            // lag below (not instantaneously), so a leader's speed change
-            // reaches the follower after ~reactTau seconds
-            if (followT < lagGoal) lagGoal = followT;
+            target = Math.min(target, followT);
           } else {
             target = Math.min(target, Math.min(glide, this.cruise));
           }
@@ -1524,19 +1417,6 @@ class Bike {
       }
     }
     }
-    // follower reaction lag: a first-order filter on the moving-leader
-    // target (never on the hard stop below, so safety is unchanged). When no
-    // moving leader is close the filter is primed at the current speed so it
-    // never starts from zero when a leader appears.
-    if (lagGoal < Infinity) {
-      this.followT += (lagGoal - this.followT) * Math.min(1, dt / Math.max(this.reactTau, 1e-3));
-      if (this.followT < target) {
-        target = this.followT;
-        if (target < 0.5) why = "leader";
-      }
-    } else {
-      this.followT = Math.max(this.speed, 0);
-    }
     if (blockDist < Math.max(0.6, cfg.safeGap * 0.4)) {
       // hard stop against a blocker inside the minimum gap -- EXCEPT while
       // launching at green behind a leader that is already rolling: a packed
@@ -1557,7 +1437,6 @@ class Bike {
     // corridor. Weaving stays active on strict routes but at half push:
     // against a pedestrian, holding the exact line is not a thing riders do.
     this.pedWait = false;              // held behind the stop line for a walker on the crossing
-    this.pedPassSide = 0;              // observation only (per step)
     if (sim.peds.length) {
       this.pedHold = false;            // reset each step (see stuck-escape below)
       const pedLook = 3 + this.speed * 1.8;
@@ -1571,11 +1450,6 @@ class Bike {
         if (ahead < -0.4) continue;                      // behind me
         const side = rx * -hy + ry * hx;                 // ped on my right? (> 0)
         const absS = Math.abs(side);
-        // where the walker will be sideways when I reach it: the weave picks
-        // the side to pass BEHIND the walker from this (riders read walking
-        // direction), while the slow/stop tests stay on the current position
-        // so a predicted-only crossing never jams a dense shared space
-        const sideWill = pedPass(this, p, ahead, side).sideWill;
         // The strip a walker has to be in to hold me up: my own body plus a
         // hand's width (0.85 m, not 1.15 m). A walker beside that strip is
         // passed at a crawl, not waited for.
@@ -1609,15 +1483,14 @@ class Bike {
           }
           if (target < 0.5) why = "ped";
         }
-        // weave to the side OPPOSITE where the walker will be (pass behind):
-        // right vector of heading = (-hy, hx); `pass` is +1 for right
+        // weave toward the emptier side (right vector of heading = (-hy, hx),
+        // so steering AWAY from a ped on side s means adding (hy, -hx) * s)
         if (d < 5) {
           const w = clamp((0.85 - absS) / 0.85, 0, 1) * (1 - d / 5);
-          const pass = sideWill >= 0 ? -1 : 1;
+          const s = side >= 0 ? 1 : -1;
           const amp = 0.55 - 0.25 * disc;
-          desX += -hy * pass * w * amp;
-          desY +=  hx * pass * w * amp;
-          if (w > 0) this.pedPassSide = pass;
+          desX += hy * s * w * amp;
+          desY += -hx * s * w * amp;
         }
       }
     }
@@ -1764,13 +1637,9 @@ class Bike {
       // slideAim is only frozen here, not decayed, so multi-column queues
       // discharge as columns and unwind once the flow is back at cruise.
       const launching = this.launchT > 0 && this.speed > 0.5;
-      // A rider standing in the queue right at the line may still pull
-      // alongside the head (real stop-line "front rows" are 2-3 abreast), so
-      // the no-gap-fill zone near the line opens for stopped queued riders.
-      const standing = this.speed < 0.3 && this.queueFor > 2;
       if (nearJ && (!this.slip || slipOnApproach) && heldUp && nearby.length &&
           !launching &&
-          (this.exited || squeeze || (dsl < 10 && (dsl > 4 || (standing && dsl > 1.2))))) {
+          (this.exited || squeeze || (dsl < 10 && dsl > 4))) {
         const hi = cw - 0.9;
         // slides never cross the centerline into the oncoming lane: on the
         // approach lo stays well clear of clampApproachRight's 0.25 hard
@@ -1812,22 +1681,11 @@ class Bike {
               if (n.ahead > -1.5 && n.ahead < win &&
                   Math.abs(n.side - s * step) < 1.0) { blocked = true; break; }
             }
-            // shoulder check: do not cut across a rider closing from behind
-            if (!blocked && shoulderBlocked(this, s * step, nearby)) {
-              blocked = true;
-              this.mirrorBlock = true;
-            }
             if (!blocked) {
               move = s * step;
               // AIM at the gap: the offset persists as the rider's intended
               // line until they're flowing freely again (multi-line queuing)
-              let aim = clamp(this.slideAim + move, -(cw - 0.6), cw - 0.6);
-              // near the line, do not push the aim farther out (the commit
-              // re-anchor at dl < 0.6 and the 30 deg guard must not be fought)
-              if (dsl < 2) {
-                aim = clamp(aim, Math.min(-0.6, this.slideAim), Math.max(0.6, this.slideAim));
-              }
-              this.slideAim = aim;
+              this.slideAim = clamp(this.slideAim + move, -(cw - 0.6), cw - 0.6);
               break;
             }
           }
