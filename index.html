@@ -17,6 +17,8 @@
   <div class="row" style="margin-top:10px"><select id="presetSel" style="flex:1;min-width:0"></select></div>
   <div class="btns"><button id="presetLoad">Load</button><button id="presetDelete">Delete</button></div>
 
+  <div class="row speedRow"><label>Speed</label><input type="range" id="simSpeed" min="0" max="100" step="1" title="Simulation speed, 0.1&times; to 10&times;"><span class="unit" id="simSpeedVal">1&times;</span></div>
+
   <h2>Junction</h2>
   <div class="row"><label>Roads intersecting</label><input type="number" id="roadCount" min="2" max="8" step="1" value="4"><span class="unit">roads</span></div>
   <div class="row"><label>Junction half-size</label><input type="number" id="junction" min="5" max="60" step="1" value="8"><span class="unit">m</span></div>
@@ -82,7 +84,6 @@
   <div class="btns"><button id="addPhase">+ Add phase</button></div>
 
   <h2>Simulation</h2>
-  <div class="row"><label>Speed</label><input type="number" id="simSpeed" min="0.1" max="10" step="0.05" value="1"><span class="unit">&times;</span></div>
   <div class="row"><label>Map zoom</label>
     <div class="btns" style="margin-top:0">
       <button id="zoomOut">&minus;</button>
@@ -91,7 +92,7 @@
       <span class="unit" id="zoomVal">100%</span>
     </div>
   </div>
-  <div class="sub" style="margin-top:6px">Scroll to zoom, drag to pan</div>
+  <div class="sub" style="margin-top:6px">Scroll to zoom, drag to pan &middot; pinch to zoom on touch</div>
   <div class="btns">
     <button id="pauseBtn">Pause</button>
     <button id="resetBtn">Reset</button>

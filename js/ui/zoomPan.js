@@ -59,6 +59,71 @@ window.addEventListener("mouseup", e => {
   // a barely-moved press is a PICK, not a pan: select the nearest rider
   if (Math.hypot(e.clientX - downX, e.clientY - downY) < 4) pickBike(e);
 });
+
+// ---- touch (phones): one finger pans, two fingers pinch-zoom around their
+// midpoint. Touch events with preventDefault() also switch off the
+// compatibility mouse events, so nothing below runs twice.
+let pinch = null;   // { d0, zoom0, px, py, cx, cy }: start span / zoom, anchor offset, client mid
+function canvasOffset(t) {
+  const r = cv.getBoundingClientRect();
+  return [t.clientX - r.left - view.wpx / 2, t.clientY - r.top - view.hpx / 2];
+}
+function lanePoint(t) {
+  const [wx, wy] = screenToWorld(t.clientX, t.clientY);
+  ui.laneDraw.pts.push([wx, wy]);
+  setSlipHint("");   // a fresh point answers the previous validation error
+}
+cv.addEventListener("touchstart", e => {
+  e.preventDefault();
+  const t = e.touches;
+  if (ui.laneDraw) { lanePoint(t[0]); return; }
+  if (t.length >= 2) {
+    panning = false;
+    pinch = { d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+              zoom0: cam.zoom, px: 0, py: 0, cx: 0, cy: 0 };
+    // anchor = midpoint of the two fingers, in canvas-centre offsets
+    const mx = (t[0].clientX + t[1].clientX) / 2, my = (t[0].clientY + t[1].clientY) / 2;
+    pinch.cx = mx; pinch.cy = my;
+    [pinch.px, pinch.py] = canvasOffset({ clientX: mx, clientY: my });
+    return;
+  }
+  panning = true; downX = t[0].clientX; downY = t[0].clientY; lastPX = downX; lastPY = downY;
+}, { passive: false });
+cv.addEventListener("touchmove", e => {
+  e.preventDefault();
+  const t = e.touches;
+  if (ui.laneDraw) { ui.mouseW = screenToWorld(t[0].clientX, t[0].clientY); return; }
+  if (pinch) {
+    if (t.length < 2) return;
+    const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const mx = (t[0].clientX + t[1].clientX) / 2, my = (t[0].clientY + t[1].clientY) / 2;
+    // zoom about the ORIGINAL midpoint (in canvas offsets), and follow the
+    // midpoint with the increment since the last event
+    setZoom(pinch.zoom0 * d / pinch.d0, pinch.px, pinch.py);
+    cam.x += mx - pinch.cx; cam.y += my - pinch.cy;
+    pinch.cx = mx; pinch.cy = my;
+    return;
+  }
+  if (!panning) return;
+  cam.x += t[0].clientX - lastPX;
+  cam.y += t[0].clientY - lastPY;
+  lastPX = t[0].clientX; lastPY = t[0].clientY;
+}, { passive: false });
+function touchEnd(e) {
+  const t = e.touches;   // fingers still down
+  if (pinch && t.length < 2) pinch = null;
+  if (t.length === 1) {   // pinch released to one finger: continue as a pan
+    panning = true; lastPX = t[0].clientX; lastPY = t[0].clientY; downX = lastPX; downY = lastPY;
+    return;
+  }
+  if (t.length === 0 && panning && !ui.laneDraw) {
+    panning = false;
+    const c = e.changedTouches[0];
+    if (Math.hypot(c.clientX - downX, c.clientY - downY) < 10) pickBike(c);   // tap = pick
+  }
+}
+cv.addEventListener("touchend", touchEnd);
+cv.addEventListener("touchcancel", () => { panning = false; pinch = null; });
 document.getElementById("zoomIn").addEventListener("click", () => setZoom(cam.zoom * 1.3));
 document.getElementById("zoomOut").addEventListener("click", () => setZoom(cam.zoom / 1.3));
 document.getElementById("zoomFit").addEventListener("click", () => {

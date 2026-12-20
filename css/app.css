@@ -63,6 +63,14 @@
   button:hover { border-color: var(--accent); }
   button.on { background: var(--accent); color: #0b1522; border-color: var(--accent); font-weight: 600; }
   .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  /* speed slider: sits at the end of the presets block */
+  .speedRow { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #2c3542; }
+  .speedRow input[type=range] {
+    flex: 1; min-width: 0; height: 16px; margin: 0;
+    accent-color: var(--accent); cursor: pointer; touch-action: pan-y;
+  }
+  .speedRow input[type=range]:focus { outline: none; }
+  #simSpeedVal { min-width: 44px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
   #stats { margin-top: 14px; font-size: 13.5px; color: var(--dim); }
   #stats b { color: var(--text); font-variant-numeric: tabular-nums; }
   #canvasWrap { flex: 1; position: relative; }
@@ -109,6 +117,9 @@
       height: var(--split, 40vh); height: var(--split, 40dvh);
       border-bottom: 1px solid #2c3542;
     }
+    /* one-finger pan / pinch zoom are handled by touch events (zoomPan.js):
+       stop the browser from also scrolling or zooming the page */
+    html:not(.tourOn) #cv { touch-action: none; }
     /* drag handle on the seam between map and panel (hidden elsewhere) */
     html:not(.tourOn) #splitBar {
       display: block; position: absolute; left: 0; right: 0; bottom: -12px; height: 24px;

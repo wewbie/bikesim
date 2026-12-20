@@ -63,7 +63,15 @@ bindNum("bikeWid", () => cfg.bikeWid, v => cfg.bikeWid = v);
 bindNum("straightenPct", () => cfg.straightenPct, v => cfg.straightenPct = v);
 bindNum("yellowT", () => cfg.yellowT, v => cfg.yellowT = v);
 bindNum("clearT", () => cfg.clearT, v => cfg.clearT = v);
-bindNum("simSpeed", () => cfg.simSpeed, v => cfg.simSpeed = v);
+// Speed slider. The track is logarithmic (0.1x at the left end, 1x in the
+// middle, 10x at the right) so the everyday range around 1x gets half the
+// travel instead of 9% of it; the result snaps to the old 0.05 steps.
+const speedValEl = document.getElementById("simSpeedVal");
+bindNum("simSpeed", () => cfg.simSpeed, v => cfg.simSpeed = v, {
+  enc: v => Math.round(50 * Math.log10(Math.max(v, 0.1) / 0.1)),
+  dec: s => +((0.1 * Math.pow(10, s / 50) / 0.05).toFixed(0) * 0.05).toFixed(2),
+  label: v => { speedValEl.textContent = (+v.toFixed(2)) + "×"; },
+});
 bindNum("pedRate", () => cfg.pedRate, v => cfg.pedRate = v);
 document.getElementById("sharedSpace").addEventListener("change", e => {
   cfg.sharedSpace = e.target.checked;
