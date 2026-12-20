@@ -7,7 +7,7 @@
 const {
   cam, view,   // js/core/config.js,
   clamp,   // js/core/util.js,
-  cv, pickBike, screenToWorld,   // js/render/canvas.js,
+  cv, pickBike, resize, screenToWorld,   // js/render/canvas.js,
   endLaneDraw, setSlipHint,   // js/ui/slipLanes.js,
   bikesBtn, heatBtn, lightsBtn, pauseBtn, speedBtn, turnsBtn, wwBtn,   // js/ui/controls.js,
   reset,   // js/sim/engine.js,
@@ -64,6 +64,30 @@ document.getElementById("zoomOut").addEventListener("click", () => setZoom(cam.z
 document.getElementById("zoomFit").addEventListener("click", () => {
   cam.zoom = 1; cam.x = 0; cam.y = 0; updateZoomVal();
 });
+
+// ---- map / panel split (portrait phone layout only; the handle is hidden
+// otherwise). The map height is the --split fraction of the window height,
+// kept in a CSS variable so the layout lives entirely in the stylesheet.
+const splitBar = document.getElementById("splitBar");
+const SPLIT_DEF = 40, SPLIT_MIN = 20, SPLIT_MAX = 70;   // % of window height
+let splitDragging = false;
+function setSplit(pct) {
+  pct = Math.round(clamp(pct, SPLIT_MIN, SPLIT_MAX));
+  document.documentElement.style.setProperty("--split", pct + "%");
+  resize();   // the canvas element just changed size
+}
+splitBar.addEventListener("pointerdown", e => {
+  splitDragging = true;
+  splitBar.classList.add("on");
+  splitBar.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+splitBar.addEventListener("pointermove", e => {
+  if (splitDragging) setSplit(e.clientY / window.innerHeight * 100);
+});
+splitBar.addEventListener("pointerup", () => { splitDragging = false; splitBar.classList.remove("on"); });
+splitBar.addEventListener("pointercancel", () => { splitDragging = false; splitBar.classList.remove("on"); });
+splitBar.addEventListener("dblclick", () => setSplit(SPLIT_DEF));
 window.addEventListener("keydown", e => {
   if (e.target instanceof HTMLInputElement) return;   // don't hijack typing
   if (e.code === "Space") { e.preventDefault(); pauseBtn.click(); }

@@ -19,7 +19,12 @@ function resize() {
   cv.width = Math.round(w * view.pxRatio);
   cv.height = Math.round(h * view.pxRatio);
   view.wpx = w; view.hpx = h;
-  view.scale = Math.min(w / (cfg.spawnDist * 1.85), h / (cfg.spawnDist * 1.5));
+  // Portrait phone layout (#splitBar is only displayed there): the map strip
+  // can be made short by dragging the split, so the fit follows the width
+  // only -- otherwise shrinking the strip would shrink the junction too.
+  const portrait = getComputedStyle(document.getElementById("splitBar")).display !== "none";
+  view.scale = portrait ? w / (cfg.spawnDist * 1.85)
+    : Math.min(w / (cfg.spawnDist * 1.85), h / (cfg.spawnDist * 1.5));
 }
 window.addEventListener("resize", resize);
 // screen (CSS px) -> world (m), inverse of the draw transform
