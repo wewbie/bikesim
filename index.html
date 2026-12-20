@@ -19,6 +19,18 @@
 
   <div class="row speedRow"><label>Speed</label><input type="range" id="simSpeed" min="0" max="100" step="1" title="Simulation speed, 0.1&times; to 10&times;"><span class="unit" id="simSpeedVal">1&times;</span></div>
 
+  <div class="btns">
+    <button id="pauseBtn">Pause</button>
+    <button id="resetBtn">Reset</button>
+    <button id="lightsBtn">Lights: off</button>
+    <button id="pathsBtn">Routes</button>
+    <button id="heatBtn">Heat</button>
+    <button id="speedBtn">Speed</button>
+    <button id="turnsBtn" title="Compass arrow per rider pointing at its exit road, colored left / straight / right">Turns</button>
+    <button id="wwBtn" class="on" title="Halo on wrong-way riders: orange riding, red held for oncoming">WW halo</button>
+    <button id="bikesBtn" class="on">Bikes</button>
+  </div>
+
   <h2>Junction</h2>
   <div class="row"><label>Roads intersecting</label><input type="number" id="roadCount" min="2" max="8" step="1" value="4"><span class="unit">roads</span></div>
   <div class="row"><label>Junction half-size</label><input type="number" id="junction" min="5" max="60" step="1" value="8"><span class="unit">m</span></div>
@@ -93,17 +105,6 @@
     </div>
   </div>
   <div class="sub" style="margin-top:6px">Scroll to zoom, drag to pan &middot; pinch to zoom on touch</div>
-  <div class="btns">
-    <button id="pauseBtn">Pause</button>
-    <button id="resetBtn">Reset</button>
-    <button id="lightsBtn">Lights: off</button>
-    <button id="pathsBtn">Routes</button>
-    <button id="heatBtn">Heat</button>
-    <button id="speedBtn">Speed</button>
-    <button id="turnsBtn" title="Compass arrow per rider pointing at its exit road, colored left / straight / right">Turns</button>
-    <button id="wwBtn" class="on" title="Halo on wrong-way riders: orange riding, red held for oncoming">WW halo</button>
-    <button id="bikesBtn" class="on">Bikes</button>
-  </div>
   <h2>Monitoring</h2>
   <details id="clearedBox" class="mon">
     <summary>Bikes cleared vs time</summary>

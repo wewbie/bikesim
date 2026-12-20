@@ -218,14 +218,19 @@ presetNameIn.addEventListener("keydown", e => {
   if (e.key === "Enter") document.getElementById("presetSave").click();
 });
 
-document.getElementById("presetLoad").addEventListener("click", () => {
-  const name = presetSel.value;
+// apply a preset by name (built-in first, then this browser's saved ones);
+// returns false when no such preset exists
+function loadPreset(name) {
   const p = builtinByName(name) || loadStore().find(p => p.name === name);
-  if (!p) return;
+  if (!p) return false;
   applySnapshot(p.cfg);
-  presetNameIn.value = p.name;   // tweak + re-save under the same name
-  // (a built-in keeps its name in the box as a label; saving under it is refused)
-});
+  // tweak + re-save under the same name (a built-in keeps its name in the
+  // box as a label; saving under it is refused)
+  presetNameIn.value = p.name;
+  if (presetSel) presetSel.value = p.name;
+  return true;
+}
+document.getElementById("presetLoad").addEventListener("click", () => { loadPreset(presetSel.value); });
 
 document.getElementById("presetDelete").addEventListener("click", () => {
   if (builtinByName(presetSel.value)) return;   // built-ins are not deletable
@@ -239,5 +244,5 @@ document.getElementById("presetDelete").addEventListener("click", () => {
 rebuildPresetSel();
 
 // Published for other modules:
-BS.snapshotCfg = snapshotCfg; BS.applySnapshot = applySnapshot;
+BS.snapshotCfg = snapshotCfg; BS.applySnapshot = applySnapshot; BS.loadPreset = loadPreset;
 })(window.BikeSim = window.BikeSim || {});

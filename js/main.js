@@ -19,6 +19,7 @@ const {
   initSpawners,   // js/sim/spawner.js,
   resize,   // js/render/canvas.js,
   sim,   // js/core/state.js,
+  DEFAULT_PRESET, loadPreset,   // js/app/builtinPresets.js, js/app/presets.js
 } = BS;
 
 // ---------------------------------------------------------------- main loop
@@ -52,6 +53,9 @@ validateSlipLanes();
 initSpawners();
 resize();
 syncLightsBtn();
+// The page opens on a real scenario rather than the built-in 4-road default.
+// Skipped for the guided tour (?tour=1), which brings its own preset.
+if (!/[?&]tour=/.test(location.search)) loadPreset(DEFAULT_PRESET);
 requestAnimationFrame(frame);
 
 // Published for other modules:

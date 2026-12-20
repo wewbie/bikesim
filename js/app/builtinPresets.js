@@ -59,4 +59,7 @@ const BUILTIN_PRESETS = [
 
 // Published for other modules:
 BS.BUILTIN_PRESETS = BUILTIN_PRESETS;
+// The scenario the page opens with (js/main.js applies it at startup; the
+// guided tour is left alone, it brings its own).
+BS.DEFAULT_PRESET = "6教";
 })(window.BikeSim = window.BikeSim || {});

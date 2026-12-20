@@ -17,7 +17,7 @@
 
 | 层 | 文件 | 内容 |
 |---|---|---|
-| 入口 | `index.html` | 左侧控制面板（所有 `id` 都被 JS 直接引用）、canvas、模块标签 |
+| 入口 | `index.html` | 左侧控制面板（所有 `id` 都被 JS 直接引用）、canvas、模块标签。面板最上面依次是：预设、速度滑条（`#simSpeed`）、运行 / 图层按钮；「Simulation」小节只剩地图缩放 |
 | | `css/app.css` | 深色面板、监控图表样式；竖屏（`orientation: portrait` 且宽 ≤520px）时改为地图在上、面板在下滚动，统计行吸底；两半之间有拖拽条 `#splitBar`（`zoomPan.js`，改 CSS 变量 `--split`，占窗口高度 20–70%，双击复位 40%），横屏布局不变（导览模式 `html.tourOn` 不套用竖屏布局） |
 | | `js/main.js` | 启动 + 主循环 `frame` |
 | core | `js/core/util.js` | `TAU` `rand` `clamp` `len` `lerp` `normAngle` `rightOf` |
@@ -39,9 +39,9 @@
 | signals | `js/signals/light.js` | `light`：green → yellow → allred → 下一相位 |
 | render | `js/render/canvas.js` | canvas 尺寸、`dpr`、世界↔屏幕变换、点选 |
 | | `js/render/scene.js` | `draw()`：道路、标线、热力图、路径、行人、车、灯 |
-| ui | `js/ui/helpers.js` | `bindNum`（数字输入绑定，预设刷新用） |
+| ui | `js/ui/helpers.js` | `bindNum`（数字输入绑定，预设刷新用；可选第 4 参数 `{enc, dec, label}` 把它变成带换算的滑条，速度滑条用对数刻度） |
 | | `js/ui/roads.js` `/` `turns.js` `/` `demand.js` `/` `slipLanes.js` | 各动态行编辑器 |
-| | `js/ui/controls.js` `/` `zoomPan.js` | 复选框/相位/切换按钮、缩放平移与快捷键、竖屏地图/面板拖拽分界 |
+| | `js/ui/controls.js` `/` `zoomPan.js` | 复选框/相位/切换按钮、缩放平移与快捷键、触屏单指平移 / 双指缩放（`touch` 事件）、竖屏地图/面板拖拽分界 |
 | app | `js/app/builtinPresets.js` | `BS.BUILTIN_PRESETS`：随站点发布的内置预设（数组 `{name, roads, cfg}`，格式同 Save 输出，可直接粘贴）。加内置预设只改这个文件
 | | `js/app/presets.js` | `snapshotCfg` / `applySnapshot`，localStorage key `bikeSimPresets_v1`；下拉框分 "Built-in" / "My scenarios" 两组，内置的不可覆盖、不可删除 |
 | | `js/app/monitor.js` | `makeTimeChart`、`clearedSeries`、`rateSeries`、`drawMonitors` |
@@ -85,7 +85,10 @@
 ## 主循环与启动
 
 - 启动顺序（`js/main.js`）：`rebuildApproaches` → 生成默认转向行 → 各 UI 行 → `validateSlipLanes`
-  → `initSpawners` → `resize` → `syncLightsBtn` → `requestAnimationFrame(frame)`。
+  → `initSpawners` → `resize` → `syncLightsBtn` → `loadPreset(DEFAULT_PRESET)`（页面默认场景，
+  在 `builtinPresets.js` 里改名；`?tour=1` 时跳过）→ `requestAnimationFrame(frame)`。
+  所以「默认场景」不再是 `cfg` 里的 4 路路口；`tools/equiv` 的 `default` 场景会因此在起步就与
+  `index_3_8.html` 分歧。
 - `frame(now)`：真实 dt 截断到 ≤0.05 s，乘 `cfg.simSpeed`，切成 ≤0.033 s 的子步逐个 `step`；
   然后 `draw()`、按需 `drawMonitors()`，最后刷新面板统计文本。
 
