@@ -5,6 +5,7 @@
 
 // Read from other modules (loaded first -- see the script tags in index.html):
 const {
+  BUILTIN_PRESETS,   // js/app/builtinPresets.js,
   cfg, updateBikeGeom,   // js/core/config.js,
   clamp,   // js/core/util.js,
   rebuildPhaseRows, setSpawnDist, syncLightsBtn,   // js/ui/controls.js,
@@ -34,22 +35,32 @@ function saveStore(list) {
   try { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); }
   catch { alert("Could not save preset: browser storage unavailable."); }
 }
+function addOption(group, value, text) {
+  const o = document.createElement("option");
+  o.value = value; o.textContent = text;
+  group.appendChild(o);
+}
+function addGroup(label) {
+  const g = document.createElement("optgroup");
+  g.label = label;
+  presetSel.appendChild(g);
+  return g;
+}
+// Built-in presets on top, this browser's saved presets underneath. A saved
+// preset cannot take a built-in's name, so names stay unambiguous.
 function rebuildPresetSel() {
   const list = loadStore();
   presetSel.innerHTML = "";
+  const gb = addGroup("Built-in");
+  for (const p of BUILTIN_PRESETS) addOption(gb, p.name, `${p.name} (${p.roads} roads)`);
+  const gs = addGroup("My scenarios");
   if (!list.length) {
-    const o = document.createElement("option");
-    o.value = ""; o.textContent = "(no saved presets)";
-    presetSel.appendChild(o);
+    addOption(gs, "", "(no saved scenarios)");
     return;
   }
-  for (const p of list) {
-    const o = document.createElement("option");
-    o.value = p.name;
-    o.textContent = `${p.name} (${p.roads} roads)`;
-    presetSel.appendChild(o);
-  }
+  for (const p of list) addOption(gs, p.name, `${p.name} (${p.roads} roads)`);
 }
+const builtinByName = name => BUILTIN_PRESETS.find(p => p.name === name);
 
 // deep copy of the scenario-defining config
 function snapshotCfg() {
@@ -186,6 +197,10 @@ document.getElementById("presetSave").addEventListener("click", () => {
   let name = presetNameIn.value.trim();
   const list = loadStore();
   if (!name) name = "Scenario " + (list.length + 1);
+  if (builtinByName(name)) {
+    alert(`"${name}" is a built-in preset and cannot be overwritten. Choose another name.`);
+    return;
+  }
   const entry = {
     name,
     roads: cfg.roadAngles.length,
@@ -204,13 +219,16 @@ presetNameIn.addEventListener("keydown", e => {
 });
 
 document.getElementById("presetLoad").addEventListener("click", () => {
-  const p = loadStore().find(p => p.name === presetSel.value);
+  const name = presetSel.value;
+  const p = builtinByName(name) || loadStore().find(p => p.name === name);
   if (!p) return;
   applySnapshot(p.cfg);
   presetNameIn.value = p.name;   // tweak + re-save under the same name
+  // (a built-in keeps its name in the box as a label; saving under it is refused)
 });
 
 document.getElementById("presetDelete").addEventListener("click", () => {
+  if (builtinByName(presetSel.value)) return;   // built-ins are not deletable
   const list = loadStore();
   const k = list.findIndex(p => p.name === presetSel.value);
   if (k < 0) return;
